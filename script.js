@@ -1854,10 +1854,7 @@ document.addEventListener('DOMContentLoaded', function() {
         
         resDiv.innerHTML = html;
         makeResultItemsClickable();
-```
 
-#### 後半コード（その2：リトライドロップダウン生成 ～ ファイル末尾 `});` まで）
-```javascript
         for (let i = 0; i < playerCount; i++) {
             const pb = results.players[i];
             const container = document.getElementById(`retryPlayerContainer${i+1}`);
