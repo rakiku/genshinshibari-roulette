@@ -2962,5 +2962,3 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
 });
-
-});
