@@ -831,7 +831,6 @@ document.addEventListener('DOMContentLoaded', function() {
         "荒くれの異怪の獣衆",
         "災禍古樹",
         "波濤の投錨者",
-        "游雪のブレードガーディアン",
         "ドットーレ"
     ];
     const weeklyBosses = ["ドットーレ","博士","グーシートース", "キング＆クイーン", "召使", "吞星の鯨", "アペプ", "正機の神", "若陀龍王", "禍津御建鳴神命", "アンドリアス", "淑女", "公子"];
@@ -849,7 +848,7 @@ document.addEventListener('DOMContentLoaded', function() {
         "モノ元素縛り": jpSort([...new Set(characters.filter(c => c.element !== "その他").map(c => c.element))]),
         "武器種縛り": jpSort(Object.keys(allWeapons)),
         "誕生月": ["１月", "２月", "３月", "４月", "５月", "６月", "７月", "８月", "９月", "１０月", "１１月", "１２月"],
-        "各1.1縛り": jpSort([...new Set(characters.map(c => c.version))].filter(v => v !== 'その他')),
+        "各1.1縛り": jpSort([...new Set(characters.map(c => c.version))].filter(v => v && v !== 'その他')),
         "アルファベット縛り": Object.keys(alphabetData).sort(),
         "武器縛り": jpSort(Object.values(allWeapons).flat().map(w => w.name)),
         "体型縛り": ["長身男性", "長身女性", "中身男性", "中身女性", "ロリ"],
@@ -947,7 +946,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     let playerCount, bindCount, mode, currentRoulette, currentBindName, currentBindIndex, items, angle = 0, spinning = false, results = {}, currentPlayer = 1, lastResult;
     let rerolledChars, rerolledWeapons, rerolledCommonWeapons, playerNames = [], bindSelectionPhase, bindsToResolve, excludedSubItems = {};
-    let prerenderedRoulette = null, spinSpeed = 0, visualItems = [];
+    let prerenderedRoulette = null, spinSpeed = 0, visualItems = [], stopInterval = null;
     let isWeeklyBossMode = false;
     const theaterElements = ['炎', '水', '風', '雷', '草', '氷', '岩'];
     const theaterDifficultySettings = {
@@ -1008,8 +1007,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     let playerPossession = JSON.parse(localStorage.getItem('genshin_roulette_possession') || '{}');
     let editingPlayer = "";
-
-
 
     function showScreen(screenId) {
         ['startScreen', 'bindSelection', 'rouletteScreen', 'resultScreen', 'customBindScreen', 'spiralModeScreen', 'theaterModeScreen'].forEach(id => {
@@ -1357,6 +1354,12 @@ document.addEventListener('DOMContentLoaded', function() {
             if (isTraveler(char.name) && !canUseTravelerInTheater(selectedElements)) return;
             theaterCandidates.set(char.name, char);
         });
+        theaterOpeningCast.forEach(name => {
+            const char = characters.find(c => c.name === name);
+            if (!char || isDoll(char.name)) return;
+            if (isTraveler(char.name) && !canUseTravelerInTheater(selectedElements)) return;
+            theaterCandidates.set(char.name, char);
+        });
 
         const difficulty = document.getElementById('theaterDifficultySelect').value;
         const setting = theaterDifficultySettings[difficulty] || theaterDifficultySettings.normal;
@@ -1381,10 +1384,30 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function updateDisplayInfo() {
         const d = document.getElementById('currentPlayerNameDisplay');
+        const activeBind = bindsToResolve[currentBindIndex];
         if (bindSelectionPhase) d.textContent = '縛りカテゴリーを抽選中...';
         else if (currentRoulette === 'boss') d.textContent = 'ボスを抽選中...';
-        else if (playerBindTypes.includes(currentBindName)) d.textContent = `${playerNames[currentPlayer-1]} の ${currentBindName} 抽選`;
+        else if (activeBind && activeBind.player > 0) d.textContent = `${playerNames[currentPlayer-1]} の ${currentBindName} 抽選`;
+        else if (!activeBind && playerBindTypes.includes(currentBindName)) d.textContent = `${playerNames[currentPlayer-1]} の ${currentBindName} 抽選`;
         else d.textContent = `全員共通: ${currentBindName} 抽選`;
+    }
+
+    function weaponMatchesFilters(w, filters, pData) {
+        if (pData && pData.weapons && Object.keys(pData.weapons).length > 0 && pData.weapons[w.name] !== true) return false;
+        if (filters["武器種縛り"] && w.type !== filters["武器種縛り"]) return false;
+        if (filters["☆４キャラ武器"] && w.rarity >= 5) return false;
+        if (filters["武器縛り"] && w.name !== filters["武器縛り"]) return false;
+        if (filters["配布武器縛り"]) {
+            const val = filters["配布武器縛り"];
+            if (typeof val === 'string' && val !== "true") {
+                if (w.name !== val) return false;
+            } else if (!w.is_distributed) {
+                return false;
+            }
+        }
+        if (filters["突破ステータス縛り(武器)"] && w.ascension_stat !== filters["突破ステータス縛り(武器)"]) return false;
+        if (filters["☆１、聖遺物なし"] && w.rarity !== 1) return false;
+        return true;
     }
 
     function checkCharEligibility(char, filters, playerIdx) {
@@ -1410,7 +1433,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 case "特産品縛り": match = (char.local_specialty === value); break;
                 case "敵素材縛り": match = Array.isArray(char.enemy_material) ? char.enemy_material.includes(value) : (char.enemy_material === value); break;
                 case "突破ステータス縛り(キャラ)": match = (char.ascension_stat === value); break;
-                case "配布キャラ縛り": match = (typeof value === 'string' && value !== "true") ? (char.name === value) : char.distributed; break;
+                case "配布キャラ縛り":
+                    if (value === "周年配布☆５で選んだキャラ") match = char.rarity.includes('恒常☆５');
+                    else if (value === "海灯祭で選んだキャラ") match = (char.country === '璃月' && char.rarity.includes('☆４'));
+                    else if (typeof value === 'string' && value !== "true") match = (char.name === value);
+                    else match = char.distributed;
+                    break;
                 case "天賦素材縛り": match = (char.talent_book === value); break;
                 case "別衣装縛り": match = (char.costume === true); break;
                 case "オリジナル料理種別縛り": match = (char.special_dish === value); break;
@@ -1424,25 +1452,22 @@ document.addEventListener('DOMContentLoaded', function() {
                 case "初期キャラのみ": match = initialCharacters.includes(char.name); break;
                 case "鍛錬の道縛り": match = !!char.training_road; break;
                 case "武器縛り": case "配布武器縛り": case "突破ステータス縛り(武器)": case "☆１、聖遺物なし":
-                    const pool = allWeapons[char.weapon] || [];
-                    match = pool.some(w => {
-                        if (pData && pData.weapons[w.name] !== true) return false;
-                        if (bindName === "武器縛り" && w.name !== value) return false;
-                        if (bindName === "配布武器縛り" && typeof value === 'string' && value !== "true" && w.name !== value) return false;
-                        if (bindName === "配布武器縛り" && (typeof value !== 'string' || value === "true") && !w.is_distributed) return false;
-                        if (bindName === "突破ステータス縛り(武器)" && w.ascension_stat !== value) return false;
-                        if (bindName === "☆１、聖遺物なし" && w.rarity !== 1) return false;
-                        return true;
-                    });
+                    match = true;
                     break;
                 default: match = true; break;
             }
             if (!match) return false;
         }
-        // Weekly boss mode check - prevent duplicate characters
+        const hasWeaponFilter = filters["武器縛り"] || filters["配布武器縛り"] || filters["突破ステータス縛り(武器)"] || filters["☆１、聖遺物なし"] || filters["☆４キャラ武器"];
+        if (hasWeaponFilter) {
+            const pool = allWeapons[char.weapon] || [];
+            if (!pool.some(w => weaponMatchesFilters(w, filters, pData))) return false;
+        }
         if (isWeeklyBossMode) {
-            for (let i = 0; i < playerIdx - 1; i++) {
+            for (let i = 0; i < playerCount; i++) {
+                if (i === playerIdx - 1) continue;
                 const pRes = results.players[i];
+                if (!pRes) continue;
                 const pChar = pRes['キャラルーレット'] || (pRes['キャラ武器ルーレット'] ? pRes['キャラ武器ルーレット'].char : null);
                 if (pChar === char.name) return false;
             }
@@ -1456,24 +1481,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function getFilteredWeapons(type, charName) {
-        let pool = allWeapons[type] || [];
+        const pool = allWeapons[type] || [];
         const f = {...results.common, ...results.players[currentPlayer - 1]};
         const rw = rerolledWeapons[currentPlayer][charName] || [];
         const pData = playerPossession[playerNames[currentPlayer - 1]];
-        return pool.filter(w => {
-            if (pData && pData.weapons[w.name] === false) return false;
-            if (rw.includes(w.name)) return false;
-            if (f["☆４キャラ武器"] && w.rarity >= 5) return false;
-            if (f["配布武器縛り"]) {
-                const val = f["配布武器縛り"];
-                if (typeof val === 'string' && val !== "true") { if(w.name !== val) return false; }
-                else if (!w.is_distributed) return false;
-            }
-            if (f["突破ステータス縛り(武器)"] && w.ascension_stat !== f["突破ステータス縛り(武器)"]) return false;
-            if (f["武器縛り"] && w.name !== f["武器縛り"]) return false;
-            if (f["☆１、聖遺物なし"] && w.rarity !== 1) return false;
-            return true;
-        }).map(w => w.name);
+        return pool.filter(w => !rw.includes(w.name) && weaponMatchesFilters(w, f, pData)).map(w => w.name);
     }
 
     function prerenderRouletteImage() {
@@ -1523,25 +1535,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const exKey = bindName + "_" + player;
             const exList = excludedSubItems[exKey] || [];
             subItems = subItems.filter(si => !exList.includes(si));
-            if (bindName === "武器縛り") {
-                const wt = currentFilters["武器種縛り"];
-                if(wt) subItems = subItems.filter(wName => Object.values(allWeapons[wt]).some(d => d.name === wName));
-                if(currentFilters["☆４キャラ武器"]) subItems = subItems.filter(wName => {
-                    const wd = Object.values(allWeapons).flat().find(d => d.name === wName);
-                    return wd && wd.rarity < 5;
-                });
-            } else if (bindName === "突破ステータス縛り(武器)") {
-                const weaponType = currentFilters["武器種縛り"];
-                let weaponPool = weaponType ? (allWeapons[weaponType] || []) : Object.values(allWeapons).flat();
-                if (currentFilters["☆４キャラ武器"]) weaponPool = weaponPool.filter(w => w.rarity < 5);
-                if (currentFilters["配布武器縛り"]) weaponPool = weaponPool.filter(w => w.is_distributed);
-                const pDataLocal = playerPossession[playerNames[player - 1]];
-                if (pDataLocal) weaponPool = weaponPool.filter(w => pDataLocal.weapons[w.name] !== false);
-                const availableStats = new Set(weaponPool.map(w => w.ascension_stat).filter(s => s));
-                subItems = subItems.filter(stat => availableStats.has(stat));
-            } else {
-                 subItems = subItems.filter(opt => characters.some(char => checkCharEligibility(char, {...currentFilters, [bindName]: opt}, player)));
-            }
+            subItems = subItems.filter(opt => characters.some(char => checkCharEligibility(char, {...currentFilters, [bindName]: opt}, player)));
             items = subItems;
         } else if (bindName === 'キャラルーレット' || bindName === 'キャラ武器ルーレット') {
             currentRoulette = 'character';
@@ -1549,58 +1543,57 @@ document.addEventListener('DOMContentLoaded', function() {
                 const charData = characters.find(c => c.name === results.players[player - 1]['キャラ武器ルーレット'].char);
                 currentRoulette = 'weapon'; items = getFilteredWeapons(charData.weapon, charData.name);
             } else {
-                // 配布武器縛り × キャラ武器ルーレット の制約ロジック
-                if (bindName === 'キャラ武器ルーレット' && currentFilters["配布武器縛り"]) {
-                    // 配布武器が決まっている場合、その武器が使えるキャラのみをフィルタリング
-                    // Note: 配布武器縛り can be either boolean true or string (weapon name)
-                    const distributedWeaponName = (typeof currentFilters["配布武器縛り"] === 'string' && currentFilters["配布武器縛り"] !== "true") 
-                        ? currentFilters["配布武器縛り"] 
-                        : null;
-                    
-                    if (distributedWeaponName) {
-                        // 特定の配布武器が指定されている場合、その武器種のキャラのみ
-                        const weaponData = Object.values(allWeapons).flat().find(w => w.name === distributedWeaponName);
-                        if (weaponData) {
-                            items = getFilteredCharacters(null, player).filter(c => c.weapon === weaponData.type).map(c => c.name);
-                        } else {
-                            items = getFilteredCharacters(null, player).map(c => c.name);
-                        }
-                    } else {
-                        // 配布武器縛りが有効だが特定武器未指定の場合、配布武器が存在する武器種のキャラのみ
-                        items = getFilteredCharacters(null, player).filter(c => {
-                            const weaponType = c.weapon;
-                            const distributedWeapons = allWeapons[weaponType]?.filter(w => w.is_distributed) || [];
-                            return distributedWeapons.length > 0;
-                        }).map(c => c.name);
-                    }
-                } else {
-                    items = getFilteredCharacters(null, player).map(c => c.name);
-                }
+                items = getFilteredCharacters(null, player).map(c => c.name);
             }
         } else {
-            results.common[bindName] = true; proceedToNext(); return;
+            const activeBind = bindsToResolve[currentBindIndex];
+            if (activeBind && activeBind.player > 0) {
+                results.players[activeBind.player - 1][bindName] = true;
+            } else {
+                results.common[bindName] = true;
+            }
+            proceedToNext();
+            return;
         }
         updateDisplayInfo(); 
         if (items.length === 1 && currentRoulette !== 'boss' && currentRoulette !== 'bind') {
-            lastResult = items[0]; processResult();
+            lastResult = items[0];
+            prerenderedRoulette = null;
+            prerenderRouletteImage();
+            document.getElementById('spinButton').disabled = true;
+            document.getElementById('stopButton').disabled = true;
+            document.getElementById('nextButton').classList.add('hidden');
+            document.getElementById('notOwnedButton').classList.add('hidden');
+            showScreen('rouletteScreen');
+            drawRoulette();
             showPopup(`${bindName}: ${lastResult} に確定`);
-        } else if (items.length === 0) { proceedToNext(); }
-        else { prerenderedRoulette = null; prerenderRouletteImage(); document.getElementById('spinButton').disabled = false; showScreen('rouletteScreen'); drawRoulette(); }
+        } else if (items.length === 0) {
+            proceedToNext();
+        } else {
+            prerenderedRoulette = null;
+            prerenderRouletteImage();
+            document.getElementById('spinButton').disabled = false;
+            document.getElementById('stopButton').disabled = true;
+            showScreen('rouletteScreen');
+            drawRoulette();
+        }
     }
 
     function spinRoulette() {
         if (spinning || !items || items.length === 0) return;
+        if (stopInterval) { clearInterval(stopInterval); stopInterval = null; }
         spinning = true; spinSpeed = 0.2 + Math.random() * 0.1;
         document.getElementById('spinButton').disabled = true; document.getElementById('stopButton').disabled = false;
         (function anim() { if (spinning) { angle += spinSpeed; drawRoulette(); requestAnimationFrame(anim); } })();
     }
 
     function stopRoulette() {
-        const si = setInterval(() => {
+        if (stopInterval) clearInterval(stopInterval);
+        stopInterval = setInterval(() => {
             spinSpeed *= 0.96; angle += spinSpeed;
             if (Math.abs(spinSpeed) < 0.001) {
-                spinning = false; clearInterval(si);
-                let idx = Math.floor(((2 * Math.PI - (angle % (2 * Math.PI))) % (2 * Math.PI)) / (2 * Math.PI / visualItems.length));
+                spinning = false; clearInterval(stopInterval); stopInterval = null;
+                let idx = Math.floor(((2 * Math.PI - (angle % (2 * Math.PI))) % (2 * Math.PI)) / (2 * Math.PI / visualItems.length)) % visualItems.length;
                 lastResult = visualItems[idx]; showPopup(lastResult);
             } else drawRoulette();
         }, 20);
@@ -1617,7 +1610,6 @@ document.addEventListener('DOMContentLoaded', function() {
         let content = `<span class="popup-close" onclick="this.parentElement.click()">×</span>`;
         content += `<div class="popup-text">${text}</div>`;
         
-        // ルーレット種別に応じて画像を表示
         let imageType = null;
         if (currentRoulette === 'boss') imageType = 'boss';
         else if (currentRoulette === 'character') imageType = 'character';
@@ -1627,54 +1619,71 @@ document.addEventListener('DOMContentLoaded', function() {
         const imageName = imageType === 'boss' ? text : lastResult;
         if (imageType && imageName) {
             const imagePath = encodeImagePath(imageType, imageName);
-            console.log(`[POPUP] ${imageType}: ${imageName}, パス: ${imagePath}`);
             if (imagePath) {
-                content += `<img src="${imagePath}" alt="${imageName}" class="popup-image" onerror="console.log('画像読み込みエラー: ${imagePath}'); this.style.display='none'">`;
+                content += `<img src="${imagePath}" alt="${imageName}" class="popup-image" onerror="this.style.display='none'">`;
             }
         }
         
         p.innerHTML = content;
         p.style.display = 'block';
         
-        const cb = () => {
+        p.onclick = () => {
             p.style.display = 'none';
+            p.onclick = null;
             document.getElementById('nextButton').classList.remove('hidden');
             if(currentRoulette === 'character' || currentRoulette === 'weapon' ||
                 (currentRoulette === 'sub' && ['配布武器縛り', '武器縛り', '突破ステータス縛り(武器)'].includes(currentBindName)))
                 document.getElementById('notOwnedButton').classList.remove('hidden');
-            p.removeEventListener('click', cb);
         };
-        p.addEventListener('click', cb);
     }
 
-    function nextStep() { processResult(); document.getElementById('nextButton').classList.add('hidden'); document.getElementById('notOwnedButton').classList.add('hidden'); }
+    function nextStep() {
+        document.getElementById('nextButton').classList.add('hidden');
+        document.getElementById('notOwnedButton').classList.add('hidden');
+        processResult();
+    }
+
+    function finalizeBindSelectionPhase() {
+        bindSelectionPhase = false;
+        let bindNames = bindsToResolve.map(b => typeof b === 'object' ? b.name : b);
+        if(bindNames.includes("キャラ武器ルーレット")) bindNames = bindNames.filter(n => n !== "キャラルーレット");
+        let full = []; bindNames.forEach(bName => {
+            if (playerBindTypes.includes(bName)) for (let i = 1; i <= playerCount; i++) full.push({ name: bName, player: i });
+            else full.push({ name: bName, player: 0 });
+        });
+        full.sort(compareBindResolutionOrder);
+        bindsToResolve = full; currentBindIndex = 0; startNextSelectedBind();
+    }
 
     function processResult() {
         if (bindSelectionPhase) {
             bindsToResolve.push(lastResult); if (lastResult.includes("リロール")) bindCount++;
-            if (bindsToResolve.length < bindCount) { items = getAvailableBinds(); prerenderRouletteImage(); drawRoulette(); document.getElementById('spinButton').disabled = false; }
-            else {
-                bindSelectionPhase = false;
-                let bindNames = bindsToResolve.map(b => typeof b === 'object' ? b.name : b);
-                if(bindNames.includes("キャラ武器ルーレット")) bindNames = bindNames.filter(n => n !== "キャラルーレット");
-                let full = []; bindNames.forEach(bName => {
-                    if (playerBindTypes.includes(bName)) for (let i = 1; i <= playerCount; i++) full.push({ name: bName, player: i });
-                    else full.push({ name: bName, player: 0 });
-                });
-                full.sort(compareBindResolutionOrder);
-                bindsToResolve = full; currentBindIndex = 0; startNextSelectedBind();
+            if (bindsToResolve.length < bindCount) {
+                items = getAvailableBinds();
+                if (items.length === 0) {
+                    finalizeBindSelectionPhase();
+                    return;
+                }
+                prerenderRouletteImage(); drawRoulette(); document.getElementById('spinButton').disabled = false;
+            } else {
+                finalizeBindSelectionPhase();
             }
             return;
         }
         if (currentRoulette === 'boss') {
             results.boss = lastResult;
-            // カスタムモード判定を最優先に
             if (mode === 'custom_selected') { currentBindIndex = 0; startNextSelectedBind(); }
             else if (mode === 'boss') showResults();
-            else { bindSelectionPhase = true; currentRoulette = 'bind'; items = getAvailableBinds(); prerenderRouletteImage(); drawRoulette(); document.getElementById('spinButton').disabled = false; }
+            else {
+                bindSelectionPhase = true; currentRoulette = 'bind'; items = getAvailableBinds();
+                if (items.length === 0) { finalizeBindSelectionPhase(); return; }
+                updateDisplayInfo(); prerenderRouletteImage(); drawRoulette(); document.getElementById('spinButton').disabled = false;
+            }
             return;
         }
-        if (playerBindTypes.includes(currentBindName)) {
+        const activeBind = bindsToResolve[currentBindIndex];
+        const isPerPlayer = activeBind ? (activeBind.player > 0) : playerBindTypes.includes(currentBindName);
+        if (isPerPlayer) {
             if (currentBindName === 'キャラ武器ルーレット') {
                 if (currentRoulette === 'character') {
                     results.players[currentPlayer - 1][currentBindName] = { char: lastResult, weapon: null };
@@ -1712,19 +1721,16 @@ document.addEventListener('DOMContentLoaded', function() {
         
         let html = '';
         
-        // ===== ボス画像セクション =====
         html += `<div class="result-section">`;
         html += `<h2>ボス：${results.boss || "未選択"}</h2>`;
         if (results.boss && results.boss !== "未選択") {
             const bossImagePath = encodeImagePath('boss', results.boss);
-            console.log(`[RESULTS] ボス: ${results.boss}, パス: ${bossImagePath}`);
             if (bossImagePath) {
-                html += `<img src="${bossImagePath}" alt="${results.boss}" class="result-image" onerror="console.log('ボス画像読み込みエラー'); this.style.display='none'">`;
+                html += `<img src="${bossImagePath}" alt="${results.boss}" class="result-image" onerror="this.style.display='none'">`;
             }
         }
         html += `</div>`;
         
-        // ===== 共通の縛り =====
         if (Object.keys(results.common).length > 0) {
             html += `<h3>共通の縛り：</h3><ul>` + 
                     Object.keys(results.common).map(k => 
@@ -1733,7 +1739,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     `</ul>`;
         }
         
-        // ===== プレイヤーごとのセクション =====
         for (let i = 0; i < playerCount; i++) {
             const pb = results.players[i];
             html += `<div style="border-top:1px solid #7f8c8d; padding:15px 0;">`;
@@ -1745,24 +1750,22 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (k === 'キャラ武器ルーレット') {
                     val = `${pb[k].char} - ${pb[k].weapon || '未選択'}`;
                 }
-                html += `<li>${k}: ${val}</li>`;
+                html += `<li>${k}: ${val === true ? 'あり' : val}</li>`;
             });
             html += `</ul>`;
             
             const f = {...results.common, ...pb};
             let chars = (pb['キャラルーレット']||(pb['キャラ武器ルーレット']&&pb['キャラ武器ルーレット'].char)) ? [{name:pb['キャラルーレット']||pb['キャラ武器ルーレット'].char}] : characters.filter(c => checkCharEligibility(c, f, i + 1));
             
-            // ===== キャラクター画像 =====
             const selectedChar = pb['キャラルーレット'] || 
                                 (pb['キャラ武器ルーレット'] && pb['キャラ武器ルーレット'].char);
             if (selectedChar) {
                 const charImagePath = encodeImagePath('character', selectedChar);
-                console.log(`[RESULTS] キャラ: ${selectedChar}, パス: ${charImagePath}`);
                 html += `<div class="result-section">`;
                 html += `<h4>キャラクター：</h4>`;
                 html += `<p class="char-list-final">${selectedChar}</p>`;
                 if (charImagePath) {
-                    html += `<img src="${charImagePath}" alt="${selectedChar}" class="result-image" onerror="console.log('キャラ画像読み込みエラー'); this.style.display='none'">`;
+                    html += `<img src="${charImagePath}" alt="${selectedChar}" class="result-image" onerror="this.style.display='none'">`;
                 }
                 html += `</div>`;
             }
@@ -1785,35 +1788,29 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             if (pb["キャラ武器ルーレット"] && pb["キャラ武器ルーレット"].weapon) wepText = pb["キャラ武器ルーレット"].weapon;
             else if (f["武器縛り"]) wepText = f["武器縛り"];
-            // 突破ステータス縛り(武器)が設定されていて、かつ特定武器が未確定の場合に利用可能武器リストを生成
-            // 特定武器確定ケース: キャラ武器ルーレットで武器が決定済み、武器縛りで名称指定済み、配布武器縛りで特定武器名指定済み
             const hasSpecificWeapon = (pb["キャラ武器ルーレット"] && pb["キャラ武器ルーレット"].weapon) ||
                 f["武器縛り"] ||
                 (typeof f["配布武器縛り"] === 'string' && f["配布武器縛り"] !== "true");
             if (f["突破ステータス縛り(武器)"] && !hasSpecificWeapon) {
                 const statFilter = f["突破ステータス縛り(武器)"];
-                let pool = f["武器種縛り"] ? (allWeapons[f["武器種縛り"]] || []) : Object.values(allWeapons).flat();
-                if (f["☆４キャラ武器"]) pool = pool.filter(w => w.rarity < 5);
-                if (f["配布武器縛り"]) pool = pool.filter(w => w.is_distributed);
                 const pDataW = playerPossession[playerNames[i]];
-                availableWeapons = pool.filter(w => w.ascension_stat === statFilter && !(pDataW && pDataW.weapons[w.name] === false));
+                availableWeapons = Object.values(allWeapons).flat().filter(w => weaponMatchesFilters(w, f, pDataW));
                 wepText = availableWeapons.length > 0 ? jpSort(availableWeapons.map(w => w.name)).join('、') : "条件不一致";
             }
             
-            // ===== 武器画像 =====
-            const selectedWeapon = (pb["キャラ武器ルーレット"] && pb["キャラ武器ルーレット"].weapon) || f["武器縛り"];
+            const selectedWeapon = (pb["キャラ武器ルーレット"] && pb["キャラ武器ルーレット"].weapon) ||
+                f["武器縛り"] ||
+                (typeof f["配布武器縛り"] === 'string' && f["配布武器縛り"] !== "true" ? f["配布武器縛り"] : null);
             if (selectedWeapon && selectedWeapon !== "すべて") {
                 const weaponImagePath = encodeImagePath('weapon', selectedWeapon);
-                console.log(`[RESULTS] 武器: ${selectedWeapon}, パス: ${weaponImagePath}`);
                 html += `<div class="result-section">`;
                 html += `<h4>使用可能武器:</h4>`;
                 html += `<p class="char-list-final">${wepText}</p>`;
                 if (weaponImagePath) {
-                    html += `<img src="${weaponImagePath}" alt="${selectedWeapon}" class="result-image" onerror="console.log('武器画像読み込みエラー'); this.style.display='none'">`;
+                    html += `<img src="${weaponImagePath}" alt="${selectedWeapon}" class="result-image" onerror="this.style.display='none'">`;
                 }
                 html += `</div>`;
             } else if (availableWeapons.length >= 1 && availableWeapons.length <= 20) {
-                // 候補武器が8つ以内なら画像を横並び表示
                 html += `<div class="result-section">`;
                 html += `<h4>使用可能武器 (${availableWeapons.length}種):</h4>`;
                 html += `<div class="result-image-container">`;
@@ -1831,7 +1828,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             
             if (!selectedChar) {
-                // 候補キャラが20人以内なら画像を横並び表示（足りなくなったら2段目・3段目と自動展開）
                 if (chars.length >= 1 && chars.length <= 20) {
                     html += `<div class="result-section">`;
                     html += `<h4>対象キャラクター (${chars.length}人)：</h4>`;
@@ -1846,7 +1842,6 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
                     html += `</div></div>`;
                 } else {
-                    // 21人より多い場合、または0人の場合は名前リストのみ表示
                     html += `<h4>対象キャラクター:</h4><p class="char-list-final">${chars.map(c=>c.name).join('、')||'条件不一致'}</p>`;
                 }
             }
@@ -1859,8 +1854,10 @@ document.addEventListener('DOMContentLoaded', function() {
         
         resDiv.innerHTML = html;
         makeResultItemsClickable();
+```
 
-        // 各プレイヤーの再抽選ドロップダウンを生成（DOM APIで安全に構築）
+#### 後半コード（その2：リトライドロップダウン生成 ～ ファイル末尾 `});` まで）
+```javascript
         for (let i = 0; i < playerCount; i++) {
             const pb = results.players[i];
             const container = document.getElementById(`retryPlayerContainer${i+1}`);
@@ -1886,7 +1883,6 @@ document.addEventListener('DOMContentLoaded', function() {
             container.appendChild(sel);
         }
 
-        // 全員分リトライドロップダウンを生成
         const retryContainer = document.getElementById('retryContainer');
         if (retryContainer) {
             retryContainer.innerHTML = '';
@@ -1969,7 +1965,7 @@ document.addEventListener('DOMContentLoaded', function() {
             playerNum = parseInt(rest.substring(0, secondSep));
             bindName = rest.substring(secondSep + 1);
             delete results.players[playerNum - 1][bindName];
-            if (bindName === 'キャラ武器ルーレット') {
+            if (bindName === 'キャラ武器ルーレット' || bindName === 'キャラルーレット') {
                 rerolledChars[playerNum] = [];
                 rerolledWeapons[playerNum] = {};
             }
@@ -2020,7 +2016,7 @@ document.addEventListener('DOMContentLoaded', function() {
         initialize(); mode = 'custom_selected'; bindsToResolve = [];
         const bossVal = document.getElementById('customBossSelect').value;
         if(bossVal !== 'random') results.boss = bossVal;
-        document.querySelectorAll('#customBindScreen input[type="checkbox"]:checked').forEach(c => {
+        document.querySelectorAll('#customBindScreen input[type="checkbox"][data-bind-name]:checked').forEach(c => {
             const n = c.dataset.bindName, p = c.dataset.player ? parseInt(c.dataset.player) : 0, s = c.closest('div').querySelector('select');
             let t = p ? results.players[p-1] : results.common;
             if (s && s.value !== 'random') t[n] = (n === '元素エネルギー縛り') ? parseInt(s.value) : s.value;
@@ -2035,6 +2031,7 @@ document.addEventListener('DOMContentLoaded', function() {
             prerenderRouletteImage(); 
             drawRoulette();
             document.getElementById('spinButton').disabled = false;
+            document.getElementById('stopButton').disabled = true;
         }
         else { startNextSelectedBind(); }
     }
@@ -2077,10 +2074,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function backToStart() {
         spinning = false;
-        // Reset popup completely
+        isWeeklyBossMode = false;
+        if (stopInterval) { clearInterval(stopInterval); stopInterval = null; }
         const popup = document.getElementById('popup');
         if (popup) {
             popup.style.display = 'none';
+            popup.onclick = null;
             popup.innerHTML = '';
         }
         document.getElementById('nextButton').classList.add('hidden');
@@ -2089,7 +2088,7 @@ document.addEventListener('DOMContentLoaded', function() {
         showScreen('startScreen');
     }
 
-   function showMemberSettings() {
+    function showMemberSettings() {
         const modal = document.getElementById('memberSettingsModal');
         if (modal) modal.classList.remove('hidden');
 
@@ -2098,11 +2097,9 @@ document.addEventListener('DOMContentLoaded', function() {
         document.querySelector('.member-select-row').classList.add('hidden');
         document.getElementById('possessionTabs').classList.add('hidden');
 
-        // Clear text input
         const nameInput = document.getElementById('modalPlayerNameInput');
         nameInput.value = '';
 
-        // Populate quick-select buttons from the current player list
         let quickSelectDiv = document.getElementById('playerQuickSelect');
         if (!quickSelectDiv) {
             quickSelectDiv = document.createElement('div');
@@ -2134,7 +2131,6 @@ document.addEventListener('DOMContentLoaded', function() {
     function closeMemberSettings() {
         const modal = document.getElementById('memberSettingsModal');
         if (modal) modal.classList.add('hidden');
-        // Reset the modal to initial state
         document.getElementById('playerNameInputScreen').classList.remove('hidden');
         document.querySelector('.member-select-row').classList.add('hidden');
         document.getElementById('possessionTabs').classList.add('hidden');
@@ -2148,10 +2144,8 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        // Hide player name input screen
         document.getElementById('playerNameInputScreen').classList.add('hidden');
 
-        // Show the member-select-row with player name and a "back" button
         const memberSelectRow = document.querySelector('.member-select-row');
         memberSelectRow.classList.remove('hidden');
         memberSelectRow.innerHTML = '';
@@ -2172,131 +2166,123 @@ document.addEventListener('DOMContentLoaded', function() {
         infoDiv.appendChild(playerLabel);
         memberSelectRow.appendChild(infoDiv);
 
-        // Show possession tabs
         const possessionTabs = document.getElementById('possessionTabs');
         if (possessionTabs) possessionTabs.classList.remove('hidden');
 
-        // Load data for this player
         loadPlayerData(playerName);
     }
 
-function loadPlayerData(playerName) {
-    editingPlayer = playerName;
-    
-    if (!playerPossession[playerName]) {
-        playerPossession[playerName] = { chars: {}, weapons: {} };
+    function loadPlayerData(playerName) {
+        editingPlayer = playerName;
+        
+        if (!playerPossession[playerName]) {
+            playerPossession[playerName] = { chars: {}, weapons: {} };
+        }
+        
+        const pData = playerPossession[playerName];
+        const charList = document.getElementById('charSettingList');
+        const weaponList = document.getElementById('weaponSettingList');
+        
+        charList.innerHTML = '';
+        const countries = [...new Set(characters.map(c => c.country))];
+        countries.forEach(country => {
+            const countryHeader = document.createElement('h3');
+            countryHeader.textContent = country;
+            countryHeader.style.marginTop = '15px';
+            countryHeader.style.marginBottom = '10px';
+            countryHeader.style.borderBottom = '2px solid #3498db';
+            charList.appendChild(countryHeader);
+            
+            const countryChars = characters
+                .filter(c => c.country === country)
+                .sort(compareCharacterDisplayOrder);
+                
+            countryChars.forEach(char => {
+                const div = document.createElement('div');
+                div.className = 'possession-item';
+                const owned = pData.chars[char.name] ? pData.chars[char.name].owned !== false : false;
+                const c6 = pData.chars[char.name] ? pData.chars[char.name].c6 : false;
+                const c0 = pData.chars[char.name] ? pData.chars[char.name].c0 : false;
+                
+                const imageThumb = document.createElement('span');
+                imageThumb.className = 'possession-item-thumbnail';
+                const thumbImg = document.createElement('img');
+                
+                const charImagePath = encodeImagePath('character', char.name);
+                if (charImagePath) {
+                    thumbImg.src = charImagePath;
+                    thumbImg.alt = char.name;
+                    thumbImg.style.display = 'block';
+                    thumbImg.style.marginBottom = '8px';
+                    thumbImg.style.maxWidth = '60px';
+                    thumbImg.style.maxHeight = '60px';
+                    thumbImg.style.borderRadius = '5px';
+                    thumbImg.onerror = function() { this.style.display = 'none'; };
+                    imageThumb.appendChild(thumbImg);
+                }
+                div.appendChild(imageThumb);
+                
+                const labelsContainer = document.createElement('div');
+                labelsContainer.innerHTML = `
+                    <label style="display: block; margin-bottom: 5px;">
+                        <input type="checkbox" class="char-owned" data-char="${char.name}" ${owned ? 'checked' : ''}>
+                        ${char.name}
+                    </label>
+                    <label style="display: block; margin-bottom: 5px; margin-left: 10px;">
+                        <input type="checkbox" class="char-c6" data-char="${char.name}" ${c6 ? 'checked' : ''}>
+                        完凸
+                    </label>
+                    <label style="display: block; margin-left: 10px;">
+                        <input type="checkbox" class="char-c0" data-char="${char.name}" ${c0 ? 'checked' : ''}>
+                        無凸
+                    </label>
+                `;
+                div.appendChild(labelsContainer);
+                charList.appendChild(div);
+            });
+        });
+        
+        weaponList.innerHTML = '';
+        const weaponTypes = Object.keys(allWeapons);
+        weaponTypes.forEach(weaponType => {
+            const typeHeader = document.createElement('h3');
+            typeHeader.textContent = weaponType;
+            typeHeader.style.marginTop = '15px';
+            typeHeader.style.marginBottom = '10px';
+            typeHeader.style.borderBottom = '2px solid #3498db';
+            weaponList.appendChild(typeHeader);
+            
+            const weaponsOfType = [...allWeapons[weaponType]].sort(compareWeaponDisplayOrder);
+            weaponsOfType.forEach(weapon => {
+                const div = document.createElement('div');
+                div.className = 'possession-item';
+                const owned = pData.weapons[weapon.name] === true;
+                
+                const imageThumb = document.createElement('span');
+                imageThumb.className = 'possession-item-thumbnail';
+                const weaponThumb = document.createElement('img');
+                weaponThumb.src = encodeImagePath('weapon', weapon.name);
+                weaponThumb.alt = weapon.name;
+                weaponThumb.style.maxWidth = '50px';
+                weaponThumb.style.maxHeight = '50px';
+                weaponThumb.style.display = 'block';
+                weaponThumb.style.marginBottom = '8px';
+                weaponThumb.onerror = function() { this.style.display = 'none'; };
+                imageThumb.appendChild(weaponThumb);
+                div.appendChild(imageThumb);
+                
+                const labelContainer = document.createElement('div');
+                labelContainer.innerHTML = `
+                    <label>
+                        <input type="checkbox" class="weapon-owned" data-weapon="${weapon.name}" ${owned ? 'checked' : ''}>
+                        ${weapon.name}
+                    </label>
+                `;
+                div.appendChild(labelContainer);
+                weaponList.appendChild(div);
+            });
+        });
     }
-    
-    const pData = playerPossession[playerName];
-    const charList = document.getElementById('charSettingList');
-    const weaponList = document.getElementById('weaponSettingList');
-    
-    // Group characters by country
-    charList.innerHTML = '';
-    const countries = [...new Set(characters.map(c => c.country))];
-    countries.forEach(country => {
-        const countryHeader = document.createElement('h3');
-        countryHeader.textContent = country;
-        countryHeader.style.marginTop = '15px';
-        countryHeader.style.marginBottom = '10px';
-        countryHeader.style.borderBottom = '2px solid #3498db';
-        charList.appendChild(countryHeader);
-        
-        // Filter and sort characters: rarity, then release order, then name
-        const countryChars = characters
-            .filter(c => c.country === country)
-            .sort(compareCharacterDisplayOrder);
-            
-        countryChars.forEach(char => {
-            const div = document.createElement('div');
-            div.className = 'possession-item';
-            const owned = pData.chars[char.name] ? pData.chars[char.name].owned !== false : false;
-            const c6 = pData.chars[char.name] ? pData.chars[char.name].c6 : false;
-            const c0 = pData.chars[char.name] ? pData.chars[char.name].c0 : false;
-            
-            // ===== キャラクター画像サムネイル =====
-            const imageThumb = document.createElement('span');
-            imageThumb.className = 'possession-item-thumbnail';
-            const thumbImg = document.createElement('img');
-            
-            const charImagePath = encodeImagePath('character', char.name);
-            if (charImagePath) {
-                thumbImg.src = charImagePath;
-                thumbImg.alt = char.name;
-                thumbImg.style.display = 'block';
-                thumbImg.style.marginBottom = '8px';
-                thumbImg.style.maxWidth = '60px';
-                thumbImg.style.maxHeight = '60px';
-                thumbImg.style.borderRadius = '5px';
-                thumbImg.onerror = function() { this.style.display = 'none'; };
-                imageThumb.appendChild(thumbImg);
-            }
-            div.appendChild(imageThumb);
-            
-            const labelsContainer = document.createElement('div');
-            labelsContainer.innerHTML = `
-                <label style="display: block; margin-bottom: 5px;">
-                    <input type="checkbox" class="char-owned" data-char="${char.name}" ${owned ? 'checked' : ''}>
-                    ${char.name}
-                </label>
-                <label style="display: block; margin-bottom: 5px; margin-left: 10px;">
-                    <input type="checkbox" class="char-c6" data-char="${char.name}" ${c6 ? 'checked' : ''}>
-                    完凸
-                </label>
-                <label style="display: block; margin-left: 10px;">
-                    <input type="checkbox" class="char-c0" data-char="${char.name}" ${c0 ? 'checked' : ''}>
-                    無凸
-                </label>
-            `;
-            div.appendChild(labelsContainer);
-            charList.appendChild(div);
-        });
-    });
-    
-    // Group weapons by type
-    weaponList.innerHTML = '';
-    const weaponTypes = Object.keys(allWeapons);
-    weaponTypes.forEach(weaponType => {
-        const typeHeader = document.createElement('h3');
-        typeHeader.textContent = weaponType;
-        typeHeader.style.marginTop = '15px';
-        typeHeader.style.marginBottom = '10px';
-        typeHeader.style.borderBottom = '2px solid #3498db';
-        weaponList.appendChild(typeHeader);
-        
-        const weaponsOfType = [...allWeapons[weaponType]].sort(compareWeaponDisplayOrder);
-        weaponsOfType.forEach(weapon => {
-            const div = document.createElement('div');
-            div.className = 'possession-item';
-            const owned = pData.weapons[weapon.name] === true;
-            
-            // Create thumbnail image
-            const imageThumb = document.createElement('span');
-            imageThumb.className = 'possession-item-thumbnail';
-            const weaponThumb = document.createElement('img');
-            weaponThumb.src = encodeImagePath('weapon', weapon.name);
-            weaponThumb.alt = weapon.name;
-            weaponThumb.style.maxWidth = '50px';
-            weaponThumb.style.maxHeight = '50px';
-            weaponThumb.style.display = 'block';
-            weaponThumb.style.marginBottom = '8px';
-            weaponThumb.onerror = function() { this.style.display = 'none'; };
-            imageThumb.appendChild(weaponThumb);
-            div.appendChild(imageThumb);
-            
-            const labelContainer = document.createElement('div');
-            labelContainer.innerHTML = `
-                <label>
-                    <input type="checkbox" class="weapon-owned" data-weapon="${weapon.name}" ${owned ? 'checked' : ''}>
-                    ${weapon.name}
-                </label>
-            `;
-            div.appendChild(labelContainer);
-            weaponList.appendChild(div);
-        });
-    });
-}
-
 
     function savePlayerData() {
         const playerName = editingPlayer;
@@ -2353,9 +2339,7 @@ function loadPlayerData(playerName) {
 
     document.getElementById('startAllButton').addEventListener('click', () => startRoulette('all'));
     document.getElementById('startBossButton').addEventListener('click', () => startRoulette('boss'));
-    document.getElementById('startBindButton').addEventListener('click', () => {
-        startRoulette('bind');
-    });
+    document.getElementById('startBindButton').addEventListener('click', () => startRoulette('bind'));
     document.getElementById('showBindSelectionButton').addEventListener('click', showBindSelection);
     document.getElementById('executeSelectionButton').addEventListener('click', () => {
         isWeeklyBossMode = document.getElementById('weeklyBossModeSelection').checked;
@@ -2402,8 +2386,10 @@ function loadPlayerData(playerName) {
     updatePlayerNameInputs();
     showScreen('startScreen');
     renderTheaterSelectors();
+
     function startRoulette(rouletteMode) {
         initialize();
+        isWeeklyBossMode = false;
         mode = rouletteMode;
         
         if (mode === 'all' || mode === 'boss') {
@@ -2414,15 +2400,21 @@ function loadPlayerData(playerName) {
             showScreen('rouletteScreen');
             drawRoulette();
             document.getElementById('spinButton').disabled = false;
+            document.getElementById('stopButton').disabled = true;
         } else if (mode === 'bind') {
             bindSelectionPhase = true;
             items = getAvailableBinds();
+            if (items.length === 0) {
+                showResults();
+                return;
+            }
             currentRoulette = 'bind';
             updateDisplayInfo();
             prerenderRouletteImage();
             showScreen('rouletteScreen');
             drawRoulette();
             document.getElementById('spinButton').disabled = false;
+            document.getElementById('stopButton').disabled = true;
         }
     }
 
@@ -2430,7 +2422,6 @@ function loadPlayerData(playerName) {
         initialize();
         mode = 'selection';
         
-        // bindButtonsに縛り選択チェックボックスを生成
         const bindButtonsDiv = document.getElementById('bindButtons');
         bindButtonsDiv.innerHTML = '';
         
@@ -2456,13 +2447,10 @@ function loadPlayerData(playerName) {
         
         const bindItem = bindsToResolve[currentBindIndex];
         const bindName = bindItem.name;
-        const player = bindItem.player || currentPlayer;
+        const player = bindItem.player > 0 ? bindItem.player : 1;
         
-        if (player > 0) {
-            currentPlayer = player;
-        }
-        
-        setupRouletteForBind(bindName, player > 0 ? player : currentPlayer);
+        currentPlayer = player;
+        setupRouletteForBind(bindName, player);
     }
 
     function executeBinds() {
@@ -2474,11 +2462,7 @@ function loadPlayerData(playerName) {
         
         checkboxes.forEach(checkbox => {
             const bindName = checkbox.dataset.bindName;
-            // playerBindTypes are binds that apply individually to each player
-            // (e.g. キャラルーレット, 武器縛り). Add one entry per player so
-            // each player's roulette is resolved separately.
             if (playerBindTypes.includes(bindName)) {
-                // Per-player binds are added once for each player
                 for (let i = 1; i <= playerCount; i++) {
                     bindsToResolve.push({ name: bindName, player: i });
                 }
@@ -2493,13 +2477,9 @@ function loadPlayerData(playerName) {
         }
         
         bindsToResolve.sort(compareBindResolutionOrder);
-        
-        // Start with the first selected bind, not boss roulette
         currentBindIndex = 0;
         startNextSelectedBind();
     }
-
-    updatePlayerNameInputs();
 
     // ============================================================
     // キャラクター/武器データモーダル
@@ -2532,8 +2512,9 @@ function loadPlayerData(playerName) {
 
     function parseReleaseVersionSortKey(versionValue) {
         const lunaMatch = String(versionValue || '').match(/^Luna\s+\w+\s+\((\d+\.\d+)\)/);
-        // Luna系は通常バージョン(例: 5.8)より後ろに並ぶようにオフセットを加算する
-        return lunaMatch ? parseFloat(lunaMatch[1]) + 100 : parseFloat(versionValue) || 0;
+        if (lunaMatch) return parseFloat(lunaMatch[1]);
+        const parsed = parseFloat(versionValue);
+        return Number.isNaN(parsed) ? Number.MAX_SAFE_INTEGER : parsed;
     }
 
     function getEnemyMaterialList(char) {
@@ -2577,7 +2558,7 @@ function loadPlayerData(playerName) {
             { key: 'element', label: '元素', type: 'select', values: () => ['', ...jpSort([...new Set(characters.map(c => c.element))])] },
             { key: 'birth_month', label: '誕生月', type: 'select', values: () => ['', ...["１月","２月","３月","４月","５月","６月","７月","８月","９月","１０月","１１月","１２月","その他"]] },
             { key: 'release_version', label: '実装バージョン', type: 'select', values: () => ['', ...([...new Set(characters.map(c => c.release_version).filter(Boolean))].sort((a, b) => parseReleaseVersionSortKey(a) - parseReleaseVersionSortKey(b)))] },
-            { key: 'version', label: 'バージョン', type: 'select', values: () => ['', ...jpSort([...new Set(characters.map(c => c.version))])] },
+            { key: 'version', label: 'バージョン', type: 'select', values: () => ['', ...jpSort([...new Set(characters.map(c => c.version).filter(Boolean))])] },
             { key: 'rarity', label: 'レアリティ', type: 'select', values: () => ['', '☆５', '☆４'] },
             { key: 'body', label: '体型', type: 'select', values: () => ['', ...jpSort([...new Set(characters.flatMap(c => Array.isArray(c.body) ? c.body : [c.body]))])] },
             { key: 'role', label: '役割', type: 'select', values: () => ['', ...jpSort([...new Set(characters.flatMap(c => c.role || []))])] },
@@ -2748,6 +2729,13 @@ function loadPlayerData(playerName) {
             { key: 'release_version', label: '実装バージョン', type: 'select', values: () => ['', ...([...new Set(allWeaponList.map(w => w.release_version).filter(Boolean))].sort((a, b) => parseReleaseVersionSortKey(a) - parseReleaseVersionSortKey(b)))] },
             { key: 'is_distributed', label: '配布', type: 'select', values: () => ['', 'true', 'false'] },
         ];
+        const defaultFilters = Object.fromEntries(filterDefs.map(def => [def.key, '']));
+        weaponDataFilters = Object.fromEntries(filterDefs.map(def => [def.key, weaponDataFilters[def.key] ?? defaultFilters[def.key]]));
+        let resetButton = null;
+        const updateResetButtonState = () => {
+            if (!resetButton) return;
+            resetButton.disabled = filterDefs.every(def => (weaponDataFilters[def.key] ?? '') === '');
+        };
         filterDefs.forEach(def => {
             const item = document.createElement('div');
             item.className = 'data-filter-item';
@@ -2758,21 +2746,48 @@ function loadPlayerData(playerName) {
                 const input = document.createElement('input');
                 input.type = 'text';
                 input.placeholder = def.label + '検索';
-                input.addEventListener('input', () => { weaponDataFilters[def.key] = input.value.trim(); renderWeaponDataList(); });
+                input.dataset.filterKey = def.key;
+                input.value = weaponDataFilters[def.key] || '';
+                input.addEventListener('input', () => {
+                    weaponDataFilters[def.key] = input.value.trim();
+                    updateResetButtonState();
+                    renderWeaponDataList();
+                });
                 item.appendChild(input);
             } else {
                 const sel = document.createElement('select');
+                sel.dataset.filterKey = def.key;
                 def.values().forEach(v => {
                     const opt = document.createElement('option');
                     opt.value = v;
                     opt.textContent = v === '' ? 'すべて' : v === 'true' ? 'あり' : v === 'false' ? 'なし' : v;
                     sel.appendChild(opt);
                 });
-                sel.addEventListener('change', () => { weaponDataFilters[def.key] = sel.value; renderWeaponDataList(); });
+                sel.value = weaponDataFilters[def.key] || '';
+                sel.addEventListener('change', () => {
+                    weaponDataFilters[def.key] = sel.value;
+                    updateResetButtonState();
+                    renderWeaponDataList();
+                });
                 item.appendChild(sel);
             }
             container.appendChild(item);
         });
+        resetButton = document.createElement('button');
+        resetButton.type = 'button';
+        resetButton.className = 'data-filter-reset-button';
+        resetButton.textContent = 'フィルターをリセット';
+        resetButton.addEventListener('click', () => {
+            weaponDataFilters = { ...defaultFilters };
+            container.querySelectorAll('input[data-filter-key], select[data-filter-key]').forEach(el => {
+                const key = el.dataset.filterKey;
+                el.value = defaultFilters[key] ?? '';
+            });
+            updateResetButtonState();
+            renderWeaponDataList();
+        });
+        container.appendChild(resetButton);
+        updateResetButtonState();
     }
 
     function renderWeaponDataList() {
@@ -2781,8 +2796,9 @@ function loadPlayerData(playerName) {
         container.innerHTML = '';
         const allWeaponList = Object.values(allWeapons).flat();
         const f = weaponDataFilters;
+        const normalizedNameFilter = normalizeNameSearchText(f.name);
         let filtered = allWeaponList.filter(w => {
-            if (f.name && !w.name.includes(f.name)) return false;
+            if (normalizedNameFilter && !normalizeNameSearchText(w.name).includes(normalizedNameFilter)) return false;
             if (f.type && f.type !== '' && w.type !== f.type) return false;
             if (f.rarity && f.rarity !== '' && w.rarity !== Number(f.rarity)) return false;
             if (f.ascension_stat && f.ascension_stat !== '' && w.ascension_stat !== f.ascension_stat) return false;
@@ -2938,12 +2954,13 @@ function loadPlayerData(playerName) {
     document.getElementById('closeCharDataModal').addEventListener('click', closeCharDataModal);
     document.getElementById('closeDetailModal').addEventListener('click', closeDetailModal);
 
-    // Close modals on overlay click
     document.getElementById('charDataModal').addEventListener('click', function(e) {
         if (e.target === this) closeCharDataModal();
     });
     document.getElementById('detailModal').addEventListener('click', function(e) {
         if (e.target === this) closeDetailModal();
     });
+
+});
 
 });
