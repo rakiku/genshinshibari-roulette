@@ -210,6 +210,14 @@ document.addEventListener('DOMContentLoaded', function() {
   { name: "アーロイ", country: "例外", weapon: "弓", element: "氷", birth_month: "４月", birthday: "4月4日", rarity: ['☆５'], body: "中身女性", role: ["オンフィールドアタッカー"], energy: 40, talent_boss: "無相の氷", local_specialty: "晶化骨髄", ascension_stat: "氷元素ダメージ", distributed: true, talent_book: "自由", talent_weekly: "溶滅の刻", special_dish: "回復系", trace: false, costume: false, enemy_material: ["フライムの乾核"], training_road: false, release_version: "2.1", enabled: false },
 ];
 
+    function getVersionBucketFromRelease(releaseVersion) {
+        const match = String(releaseVersion || '').match(/(\d+)\.(\d+)/);
+        return match ? `n.${match[2]}` : 'その他';
+    }
+
+    characters.forEach(char => {
+        char.version = getVersionBucketFromRelease(char.release_version);
+    });
 
     const allWeapons = {
         "長柄武器": [
