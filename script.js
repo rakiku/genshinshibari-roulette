@@ -205,6 +205,8 @@ document.addEventListener('DOMContentLoaded', function() {
 　{ name: "ヴェスナ", country: "スネージナヤ", weapon: "片手剣", element: "風", birth_month: "２月", birthday: "2月14日", version: "n.1", rarity: ['☆５'], body: "中身女性", role: ["オンフィールドアタッカー"], energy: 60, talent_boss: "游雪のブレードガーディアン", local_specialty: "ザラトイアリャーク", ascension_stat: "HP", distributed: false, talent_book: "栄光", talent_weekly: "冒涜の新芽", special_dish: "防御系", trace: false, costume: false, enemy_material: ["幻光の屑"], training_road: false, release_version: "7.1" },
   { name: "ミティヤ", country: "スネージナヤ", weapon: "法器", element: "雷", birth_month: "２月", birthday: "２月８日", version: "n.2", rarity: ["☆５"], body: "中身男性", role: ["オンフィールドアタッカー"], energy:60, talent_boss: "波濤の投錨者", local_specialty: "晶石カサキノコ", ascension_stat: "会心ダメージ", distributed: false, talent_book: "慈愛", talent_weekly: "賢医の仮面", special_dish: "回復系", trace: false, costume: false, enemy_material: ["合成獣のコア"], training_road: false, release_version: "7.2", attack: 263, hp: "11.634", defense: 792},
   { name: "バレリー", country: "スネージナヤ", weapon: "片手剣", element: "雷", birth_month: "３月", birthday: "３月２４日", version: "n.2", rarity: ["☆４"], body: "長身男性", role: ["オフフィールドサポーター","オフフィールドライフキーパー"], energy:60, talent_boss: "合成獣・フリューゲルレーヴェ", local_specialty: "フェイヨモギ", ascension_stat: "攻撃力", distributed: false, talent_book: "栄光", talent_weekly: "偽りの樹脂", special_dish: "継続回復系", trace: false, costume: false, enemy_material: ["幻光の屑"], training_road: false, release_version: "7.2", attack: 255, hp: "10.005", defense: 703 },
+　{ name: "ダニカ", country: "スネージナヤ", weapon: "両手剣", element: "雷", birth_month: "４月", birthday: "4月9日", rarity: ["☆５"], body: "長身女性", role: ["オフフィールドサポーター","オフフィールドライフキーパー","オンフィールドアタッカー"], energy: 60, talent_boss: "合成獣・シェルスピナー", local_specialty: "フロック草", ascension_stat: "攻撃力", distributed: false, talent_book: "栄光", talent_weekly: "歪曲した枯れ枝", special_dish: "攻撃系", trace: false, costume: false, enemy_material: ["幻光の屑"], training_road: false, release_version: "7.3", attack: 337, hp: "13.042", defense: 776},
+  { name: "アナスターシャ", country: "スネージナヤ", weapon: "弓", element: "氷", birth_month: "１２月", birthday: "12月22日", rarity: ["☆５"], body: "長身女性", role: ["オフフィールドサポーター","オンフィールドアタッカー"],　energy: 50, talent_boss: "波濤の投錨者", local_specialty: "フェイヨモギ", ascension_stat: "会心ダメージ", distributed: false, talent_book: "慈愛", talent_weekly: "光溢れる幻影の冠", special_dish: "防御系", trace: false, costume: false, enemy_material: ["合成獣のコア"], training_road: false, release_version: "7.3", attack: 356, hp: "12.736", defense: 779},
 　{ name: "旅人", country: "例外", weapon: "片手剣", element: "その他", birth_month: "その他", birthday: "なし", rarity: ['☆５'], body: "中身男性/中身女性", role: ["オンフィールドアタッカー"], energy: 60, talent_boss: "", local_specialty: "風車アスター", ascension_stat: "攻撃力", distributed: true, talent_book: "自由", talent_weekly: "", special_dish: "", trace: false, costume: true, enemy_material: [], training_road: false, release_version: "1.0", displayNames: ["空", "蛍"], enabled: false },
   { name: "スカーク", country: "例外", weapon: "片手剣", element: "氷", birth_month: "１１月", birthday: "11月5日", rarity: ['☆５'], body: "中身女性", role: ["オンフィールドアタッカー"], energy: 0, talent_boss: "深淵なるミミック・パピラ", local_specialty: "岩裂の花", ascension_stat: "会心ダメージ", distributed: false, talent_book: "角逐", talent_weekly: "昇揚のサンプル「ナイト」", special_dish: "回復系", trace: false, costume: false, enemy_material: ["整合の歯車"], training_road: false, release_version: "5.7" },
   { name: "アーロイ", country: "例外", weapon: "弓", element: "氷", birth_month: "４月", birthday: "4月4日", rarity: ['☆５'], body: "中身女性", role: ["オンフィールドアタッカー"], energy: 40, talent_boss: "無相の氷", local_specialty: "晶化骨髄", ascension_stat: "氷元素ダメージ", distributed: true, talent_book: "自由", talent_weekly: "溶滅の刻", special_dish: "回復系", trace: false, costume: false, enemy_material: ["フライムの乾核"], training_road: false, release_version: "2.1", enabled: false },
@@ -324,6 +326,7 @@ document.addEventListener('DOMContentLoaded', function() {
             { name: "塵と光の七つの誓約", rarity: 5, type: "法器", ascension_stat: "攻撃力", is_distributed: false }
         ],
         "弓": [
+            { name: "白銀の夜明け", rarity: 5, weapon_type: "弓", ascension_stat: "会心ダメージ", is_distributed: false },
             { name: "風に遊ぶ弦", rarity: 4, type: "弓", ascension_stat: "会心率", is_distributed: false },
             { name: "霜雪の契", rarity: 4, type: "弓", ascension_stat: "防御力", is_distributed: false },
             { name: "千鈞懸黎", rarity: 4, type: "弓", ascension_stat: "会心率", is_distributed: false },
@@ -376,6 +379,7 @@ document.addEventListener('DOMContentLoaded', function() {
             { name: "文使い", rarity: 3, type: "弓", ascension_stat: "会心ダメージ", is_distributed: false }
         ],
         "両手剣": [
+            { name: "春の水", rarity: 5, weapon_type: "両手剣", base_atk: 741, ascension_stat: "攻撃力", elite_material: "沈積増生物", enemy_material: "合成獣のコア", break_material: "蒼星軍勢の征服", distributed: false, release_version: "7.3"},
             { name: "救済の剣", rarity: 4, type: "両手剣", ascension_stat: "攻撃力", is_distributed: false },
             { name: "シンフォニーの鋳影", rarity: 4, type: "両手剣", ascension_stat: "会心率", is_distributed: false },
             { name: "狼の武勲詩", rarity: 5, type: "両手剣", ascension_stat: "会心率", is_distributed: false },
@@ -739,6 +743,8 @@ document.addEventListener('DOMContentLoaded', function() {
         "銀灯": "7.1",
         "新たなる枝": "7.1",
         "秘星の聖典": "7.2",
+        "春の水": "7.3",
+        "白銀の夜明け": "7.3",
         
         
     };
@@ -751,6 +757,8 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     const bosses = [
+        "永久超越統制マトリックス",
+        "合成樹・シェルスピナー",
         "アビサルヴィシャップ",
         "チャールデリック",
         "マハーヴァスデヴァーヤヴァ太子",
@@ -841,11 +849,11 @@ document.addEventListener('DOMContentLoaded', function() {
         "波濤の投錨者",
         "ドットーレ"
     ];
-    const weeklyBosses = ["ドットーレ","博士","グーシートース", "キング＆クイーン", "召使", "吞星の鯨", "アペプ", "正機の神", "若陀龍王", "禍津御建鳴神命", "アンドリアス", "淑女", "公子"];
+    const weeklyBosses = [ "永久超越統制マトリックス","ドットーレ","博士","グーシートース", "キング＆クイーン", "召使", "吞星の鯨", "アペプ", "正機の神", "若陀龍王", "禍津御建鳴神命", "アンドリアス", "淑女", "公子"];
     const elementColors = { "水": "#00c0fe", "炎": "#fe6640", "雷": "#cc85ff", "氷": "#74E4E2", "風": "#36d6a0", "岩": "#F3AC11", "草": "#8dcc06", "その他": "#808080" };
     const ownership100Characters = ["香菱", "旅人", "ガイア", "バーバラ", "コレイ", "ノエル", "リサ", "アンバー"];
     const initialCharacters = ["旅人", "リサ", "アンバー", "ガイア", "ノエル", "バーバラ", "レザー", "香菱", "北斗", "ベネット", "行秋", "凝光", "フィッシュル", "重雲", "スクロース", "ジン", "ディルック", "七七", "モナ", "刻晴", "ウェンティ", "クレー"];
-    const alphabetData = {"A": ["アイノ","アリョーシャ","荒瀧一斗", "アルベド", "アルレッキーノ", "アルハイゼン", "アンバー", "アーロイ"], "B": ["バーバラ", "白朮", "ベネット", "北斗"], "C": ["キャンディス", "コロンビーナ", "クロリンデ", "コレイ", "シャルロット", "シュヴルーズ", "シトラリ", "セノ", "千織", "チャスカ", "重雲"], "D": ["ドール", "ドゥリン", "ドリー", "ディシア", "ディルック", "ディオナ", "ダリア"], "E": ["エミリエ", "エウルア", "エスコフィエ"], "F": ["フリンズ", "ファルザン", "フリーナ", "フレミネ", "フィッシュル"], "G": ["嘉明", "甘雨", "ゴロー"], "H": ["胡桃"], "I": ["イルーガ", "イアンサ", "イファ", "イネファ"], "J": ["ヤフォダ", "ジン"], "K": ["神里綾華", "神里綾人", "キィニチ", "綺良々", "久岐忍", "九条裟羅", "クレー", "刻晴", "カチーナ", "カーヴェ"], "L": ["ローエン", "リンネア", "ラウマ", "リサ", "リネ", "リネット", "レイラ", "藍硯"], "M": ["ミティヤ", "ミカ", "ムアラニ", "モナ", "マーヴィカ"], "N": ["ニコ", "ネフェル","ナヴィア", "ナヒーダ", "ニィロウ", "ヌヴィレット", "ノエル"], "O": ["オロルン","オデット",], "P": ["プルーネ"],　"Q": ["七七"], "R": ["雷電将軍", "レザー", "ロサリア", "リオセスリ"], "S": ["サンドローネ","早柚", "珊瑚宮心海", "鹿野院平蔵", "シグウィン", "申鶴", "スクロース", "セトス", "スカーク"], "T": ["旅人", "ティナリ", "タルタリヤ", "トーマ"], "V": ["ヴォジャニーツァ","ヴェスナ","バレリー","ウェンティ", "ヴァレサ","ファルカ"], "W": ["放浪者"], "X": ["行秋", "魈", "香菱", "辛炎", "シロネン", "閑雲"], "Y": ["煙緋", "夜蘭", "雲菫", "八重神子", "宵宮", "ヨォーヨ", "夢見月瑞希"], "Z": ["兹白","鍾離"]};
+    const alphabetData = {"A": ["アナスターシャ","アイノ","アリョーシャ","荒瀧一斗", "アルベド", "アルレッキーノ", "アルハイゼン", "アンバー", "アーロイ"], "B": ["バーバラ", "白朮", "ベネット", "北斗"], "C": ["キャンディス", "コロンビーナ", "クロリンデ", "コレイ", "シャルロット", "シュヴルーズ", "シトラリ", "セノ", "千織", "チャスカ", "重雲"], "D": ["ダニカ","ドール", "ドゥリン", "ドリー", "ディシア", "ディルック", "ディオナ", "ダリア"], "E": ["エミリエ", "エウルア", "エスコフィエ"], "F": ["フリンズ", "ファルザン", "フリーナ", "フレミネ", "フィッシュル"], "G": ["嘉明", "甘雨", "ゴロー"], "H": ["胡桃"], "I": ["イルーガ", "イアンサ", "イファ", "イネファ"], "J": ["ヤフォダ", "ジン"], "K": ["神里綾華", "神里綾人", "キィニチ", "綺良々", "久岐忍", "九条裟羅", "クレー", "刻晴", "カチーナ", "カーヴェ"], "L": ["ローエン", "リンネア", "ラウマ", "リサ", "リネ", "リネット", "レイラ", "藍硯"], "M": ["ミティヤ", "ミカ", "ムアラニ", "モナ", "マーヴィカ"], "N": ["ニコ", "ネフェル","ナヴィア", "ナヒーダ", "ニィロウ", "ヌヴィレット", "ノエル"], "O": ["オロルン","オデット",], "P": ["プルーネ"],　"Q": ["七七"], "R": ["雷電将軍", "レザー", "ロサリア", "リオセスリ"], "S": ["サンドローネ","早柚", "珊瑚宮心海", "鹿野院平蔵", "シグウィン", "申鶴", "スクロース", "セトス", "スカーク"], "T": ["旅人", "ティナリ", "タルタリヤ", "トーマ"], "V": ["ヴォジャニーツァ","ヴェスナ","バレリー","ウェンティ", "ヴァレサ","ファルカ"], "W": ["放浪者"], "X": ["行秋", "魈", "香菱", "辛炎", "シロネン", "閑雲"], "Y": ["煙緋", "夜蘭", "雲菫", "八重神子", "宵宮", "ヨォーヨ", "夢見月瑞希"], "Z": ["兹白","鍾離"]};
 
     const binds = ["☆４キャラ武器", "回復禁止", "恒常☆５縛り", "所持率100％縛り", "国縛り", "初期キャラのみ", "鍛錬の道縛り", "UI非表示+リロール", "誰か一人が倒れたら負け縛り", "無凸縛り", "キャラルーレット", "武器種縛り", "キャラ武器ルーレット", "聖遺物禁止", "爆発禁止+リロール", "旅人縛り", "モノ元素縛り", "各1.1縛り", "誕生月", "アルファベット縛り", "☆１、聖遺物なし", "武器縛り", "体型縛り", "役割縛り", "スキル禁止", "元素エネルギー縛り", "完凸禁止", "配布武器縛り", "配布キャラ縛り", "ボス素材縛り", "特産品縛り", "敵素材縛り", "クラウン禁止", "突破ステータス縛り(キャラ)", "突破ステータス縛り(武器)", "聖遺物セット禁止", "天賦素材縛り", "別衣装縛り", "オリジナル料理種別縛り", "軌跡ついてるキャラ縛り", "週ボス素材縛り"];
     
